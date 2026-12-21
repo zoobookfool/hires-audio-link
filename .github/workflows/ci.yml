@@ -11,11 +11,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck (warning 以上を fail に)
-        run: shellcheck --severity=warning provision.sh launcher/connect.sh
+        run: shellcheck --severity=warning provision.sh launcher/connect.sh tools/netns-rig.sh tools/srt-rig.sh
       - name: bash -n
         run: |
           bash -n provision.sh
           bash -n launcher/connect.sh
+          bash -n tools/netns-rig.sh
+          bash -n tools/srt-rig.sh
+
+  pcmcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pcmcheck selftest
+        run: python3 tools/pcmcheck.py selftest
+      - name: plain pipe must be bit-exact (768 kHz float32 stereo, 2 s)
+        run: python3 tools/pcmcheck.py gen --rate 768000 --seconds 2 --no-pace | python3 tools/pcmcheck.py check --rate 768000 --seconds 2
+      - name: SRT rig smoke (192 kHz float32 stereo over a veth pair, no impairment)
+        run: |
+          sudo apt-get update && sudo apt-get install -y srt-tools
+          sudo bash tools/srt-rig.sh 192000 --secs 5 --warmup 2
 
   gateway:
     runs-on: ubuntu-latest
