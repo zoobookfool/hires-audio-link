@@ -1,8 +1,8 @@
 # selfmatrix-hires — 通信音質の最大値対応
 
-配信や通話で音を送るときに、伝送が音質の上限にならないようにするための OSS の部品と手順です。送る側が入れたサンプル列が、受ける側で 1 ビットも違わずに出てくることを、検証つきで示します。
+配信や通話で音を送るときに、伝送が音質の上限にならないようにするための OSS の部品と手順です。音を非可逆圧縮にかけず、レートもビット深度も落とさずに運びます。伝送が音を作り変えていないことは、送った列と届いた列のビット一致で確かめます。
 
-- 目標の最大値は 768kHz / 32bit float / ステレオ / データロスなしです。確かめた値を一段ずつ上げていきます。いま確かめてある値は [docs/requirements.md](docs/requirements.md) §6 の台帳にあります。
+- 目標の最大値は 768kHz / 32bit float / ステレオ / データロスなし (非可逆圧縮を使わない) です。確かめた値を一段ずつ上げていきます。いま確かめてある値は [docs/requirements.md](docs/requirements.md) §6 の台帳にあります。
 - 要件の正本は [docs/requirements.md](docs/requirements.md) (2026-12-22 版) です。2026-12 に目的を定め直しました。リポジトリ名は 7 月までの経緯によるもので、[SelfMatrix](https://github.com/zoobookfool/selfmatrix) には依存していません。
 
 ## いま使えるもの
@@ -12,7 +12,7 @@
 | `tools/pcmcheck.py` | 回線や道具がビットを変えずに運ぶかを判定する検証器 (Python の標準ライブラリのみ) |
 | `tools/srt-rig.sh` | Linux 1 台の中で SRT の経路を検証器で判定する (ロス・遅延・暗号化を指定できる) |
 | `tools/netns-rig.sh` | Linux 1 台の中で JackTrip の経路を動かして測る |
-| `launcher/`、`provision.sh` | JackTrip で低遅延に話すための接続スクリプトと hub の構築 (下の「JackTrip hub の手引き」) |
+| `launcher/`、`provision.sh` | JackTrip で低遅延に話すための接続スクリプトと hub の構築。3 人以上の通話は、この hub を経由する (下の「JackTrip hub の手引き」) |
 
 ```sh
 # 検証器の自己テスト (Windows では python3 を python に読み替える)
@@ -31,7 +31,7 @@ sudo bash tools/netns-rig.sh 768000 32 --secs 30
 
 # JackTrip hub の手引き (2026-07 時点の構成)
 
-ここから下は、7 月に作った「JackTrip (hub mode) で 192kHz/24bit の音声を VPS 中継する構成」の手引きです。低遅延で話す用途には今も使えます。ただしロスは補間され、2 人以上の音は足し合わせて配られるので、ビット一致の対象ではありません ([docs/requirements.md](docs/requirements.md) §2.2、§4.6)。当時の実測の記録は [hires-spike.md](https://github.com/zoobookfool/selfmatrix-workspace/blob/main/spikes/hires-spike.md) にあります。
+ここから下は、7 月に作った「JackTrip (hub mode) で 192kHz/24bit の音声を VPS 中継する構成」の手引きです。低遅延で話す用途には今も使え、3 人以上の通話の土台にします ([docs/requirements.md](docs/requirements.md) §5.7)。非可逆圧縮は使いませんが、ロスは直前の音の繰り返しで埋まり、全員の音は足し合わせて配られるので、ビット一致の対象ではありません (同 §2.2、§4.6)。この手引きの構成は 192kHz / 24bit で、32bit float の hub を建てられるようにするのは、これからです。当時の実測の記録は [hires-spike.md](https://github.com/zoobookfool/selfmatrix-workspace/blob/main/spikes/hires-spike.md) にあります。
 
 ## 1. これは何か
 
