@@ -1,9 +1,37 @@
-# selfmatrix-hires — ハイレゾ音声 (拡張オプション)
+# selfmatrix-hires — 通信音質の最大値対応
 
-[SelfMatrix](https://github.com/zoobookfool/selfmatrix) (Matrix ベースの Discord 代替) 向けの、**本体とは結合しない独立した拡張モジュール**です。JackTrip (hub mode) で 192kHz/24bit の非圧縮ステレオ音声を VPS 中継します。
+配信や通話で音を送るときに、伝送が音質の上限にならないようにするための OSS の部品と手順です。送る側が入れたサンプル列が、受ける側で 1 ビットも違わずに出てくることを、検証つきで示します。
 
-- 本体 (Synapse / LiveKit / クライアント fork) には一切依存しません。有効化しなくても SelfMatrix の通話・チャットは通常どおり動作しますし、SelfMatrix を使っていなくても単体で使えます。
-- 要件の正本はこのリポジトリの [docs/requirements.md](docs/requirements.md) (2026-07-06 ゼロベース再定義) です。設計・実装の判断はこのドキュメントを基準にしてください。スパイク記録 (実測値・調査事実の一次資料) は親プロジェクトの [docs/hires-spike.md](https://github.com/zoobookfool/selfmatrix-workspace/blob/main/spikes/hires-spike.md) を参照してください。
+- 目標の最大値は 768kHz / 32bit float / ステレオ / データロスなしです。確かめた値を一段ずつ上げていきます。いま確かめてある値は [docs/requirements.md](docs/requirements.md) §6 の台帳にあります。
+- 要件の正本は [docs/requirements.md](docs/requirements.md) (2026-12-22 版) です。2026-12 に目的を定め直しました。リポジトリ名は 7 月までの経緯によるもので、[SelfMatrix](https://github.com/zoobookfool/selfmatrix) には依存していません。
+
+## いま使えるもの
+
+| もの | 役割 |
+|---|---|
+| `tools/pcmcheck.py` | 回線や道具がビットを変えずに運ぶかを判定する検証器 (Python の標準ライブラリのみ) |
+| `tools/srt-rig.sh` | Linux 1 台の中で SRT の経路を検証器で判定する (ロス・遅延・暗号化を指定できる) |
+| `tools/netns-rig.sh` | Linux 1 台の中で JackTrip の経路を動かして測る |
+| `launcher/`、`provision.sh` | JackTrip で低遅延に話すための接続スクリプトと hub の構築 (下の「JackTrip hub の手引き」) |
+
+```sh
+# 検証器の自己テスト (Windows では python3 を python に読み替える)
+python3 tools/pcmcheck.py selftest
+
+# 768kHz / 32bit float / ステレオ相当を、ロス 1%・往復 20ms の回線で SRT に流して判定する (Ubuntu、要 root)
+sudo apt-get install -y srt-tools iproute2 python3
+sudo bash tools/srt-rig.sh 768000 --warmup 2 --netem "loss 1% delay 10ms"
+
+# JackTrip で 768kHz / 32bit float を 30 秒流して測る (Ubuntu、要 root)。終了コードは接続の成立だけを表す。実時間に対する比とロスは出力を読む
+sudo apt-get install -y jackd2 jacktrip iproute2 python3
+sudo bash tools/netns-rig.sh 768000 32 --secs 30
+```
+
+それぞれの引数は、スクリプトの冒頭のコメントにあります。
+
+# JackTrip hub の手引き (2026-07 時点の構成)
+
+ここから下は、7 月に作った「JackTrip (hub mode) で 192kHz/24bit の音声を VPS 中継する構成」の手引きです。低遅延で話す用途には今も使えます。ただしロスは補間され、2 人以上の音は足し合わせて配られるので、ビット一致の対象ではありません ([docs/requirements.md](docs/requirements.md) §2.2、§4.6)。当時の実測の記録は [hires-spike.md](https://github.com/zoobookfool/selfmatrix-workspace/blob/main/spikes/hires-spike.md) にあります。
 
 ## 1. これは何か
 
@@ -120,7 +148,7 @@ jacktrip -C <hires ホスト名> -T 192000 -b 24 -n 2 --udprt -R -A \
 
 ### 4.3 半自動ランチャー (推奨)
 
-上記 §4.2 の手動コマンドを毎回手打ちする代わりに、このリポジトリの `launcher/` ディレクトリのスクリプトを使うと、次の 2 ステップで接続できます ([docs/requirements.md](docs/requirements.md) §4.4 参照)。
+上記 §4.2 の手動コマンドを毎回手打ちする代わりに、このリポジトリの `launcher/` ディレクトリのスクリプトを使うと、次の 2 ステップで接続できます。
 
 1. **運用者から `hires.conf` を受け取る。** 運用者があなたのホスト名・ユーザー名などを埋めた設定ファイルを配布します (雛形: [`launcher/hires.conf.example`](launcher/hires.conf.example))。受け取ったファイルは `launcher/` ディレクトリ (スクリプトと同じ場所) に `hires.conf` という名前で置いてください。
 2. **ランチャーを実行する。**
@@ -160,13 +188,13 @@ powershell -File launcher\connect.ps1 -DryRun
 
 ## 6. セキュリティ上の注意
 
-- **UDP 音声ストリームは暗号化されません (平文です)。** `-A` による認証は接続確立時の TCP ハンドシェイクのみを保護するもので、音声そのものを運ぶ UDP ストリームは暗号化されずに流れます (ソースコード確認済みの事実。[docs/requirements.md](docs/requirements.md) §4.2 参照)。
+- **UDP 音声ストリームは暗号化されません (平文です)。** `-A` による認証は接続確立時の TCP ハンドシェイクのみを保護するもので、音声そのものを運ぶ UDP ストリームは暗号化されずに流れます (ソースコード確認済みの事実)。
 - 本系統は SelfMatrix 本体の「通話は E2EE を標準にする」方針の**適用対象外の別系統**です。機微な内容の会話は本体側の E2EE 通話を使ってください。
 - 盗聴・改ざん耐性が必要な場合は WireGuard 等の VPN 併用が選択肢になりますが、遅延が増加するトレードオフがあります (JackTrip 公式は VPN 経由の利用を遅延の観点から非推奨としています)。
 
 ## 7. 録音 (収録・録音素材)
 
-録音方式は各参加者のローカル録音 (double-ender 方式) を基本とします。hub (VPS) 側に録音機能はなく、音声データを VPS に残しません ([docs/requirements.md](docs/requirements.md) §4.3 参照)。
+録音方式は各参加者のローカル録音 (double-ender 方式) を基本とします。hub (VPS) 側に録音機能はなく、音声データを VPS に残しません。
 
 - 各自が自分の送信音声 (マイク) と受信ミックスをローカルで録音し、セッション後に持ち寄って編集してください。
 - **運用ルール:** 録音するセッションでは、開始前に全参加者へ録音する旨を告知し、同意を確認してください。同意しない参加者がいる場合は録音しない、またはその参加者の退出後に録音を開始してください。
