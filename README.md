@@ -1,9 +1,9 @@
-# selfmatrix-hires — 通信音質の最大値対応
+# hires-audio-link — 通信音質の最大値対応
 
-配信や通話で音を送るときに、伝送が音質の上限にならないようにするための OSS の部品と手順です。音を非可逆圧縮にかけず、レートもビット深度も落とさずに運びます。伝送が音を作り変えていないことは、送った列と届いた列のビット一致で確かめます。
+配信や通話で音を送るときに、伝送が音質の上限にならないようにするための OSS の部品と手順です。送った音のデータを、欠けさせず、作り変えずに届けます (非可逆圧縮も、レートやビット深度の変換も使いません)。そのまま届いたことは、送った列と届いた列のビット一致で確かめます。
 
-- 目標の最大値は 768kHz / 32bit float / ステレオ / データロスなし (非可逆圧縮を使わない) です。確かめた値を一段ずつ上げていきます。いま確かめてある値は [docs/requirements.md](docs/requirements.md) §6 の台帳にあります。
-- 要件の正本は [docs/requirements.md](docs/requirements.md) (2026-12-22 版) です。2026-12 に目的を定め直しました。リポジトリ名は 7 月までの経緯によるもので、[SelfMatrix](https://github.com/zoobookfool/selfmatrix) には依存していません。
+- 目標の最大値は 768kHz / 32bit float / ステレオ / データロスなし (送ったデータを、途中で欠損させない) です。確かめた値を一段ずつ上げていきます。いま確かめてある値は [docs/requirements.md](docs/requirements.md) §6 の台帳にあります。
+- 要件の正本は [docs/requirements.md](docs/requirements.md) (2026-12-22 版) です。2026-12 に目的を定め直し、リポジトリ名を selfmatrix-hires から hires-audio-link に変えました。[SelfMatrix](https://github.com/zoobookfool/selfmatrix) には依存していません。
 
 ## いま使えるもの
 
@@ -11,8 +11,9 @@
 |---|---|
 | `tools/pcmcheck.py` | 回線や道具がビットを変えずに運ぶかを判定する検証器 (Python の標準ライブラリのみ) |
 | `tools/srt-rig.sh` | Linux 1 台の中で SRT の経路を検証器で判定する (ロス・遅延・暗号化を指定できる) |
+| `tools/srt-mesh-rig.sh` | Linux 1 台の中で、2 人以上 (16 人まで) が互いに SRT でつなぐ形を検証器で判定する (人数・ロス・遅延を指定できる) |
 | `tools/netns-rig.sh` | Linux 1 台の中で JackTrip の経路を動かして測る |
-| `launcher/`、`provision.sh` | JackTrip で低遅延に話すための接続スクリプトと hub の構築。3 人以上の通話は、この hub を経由する (下の「JackTrip hub の手引き」) |
+| `launcher/`、`provision.sh` | JackTrip で、遅延をいちばん小さくして話すための接続スクリプトと hub の構築。ロスを回復しないので、データロスなしの対象外 (下の「JackTrip hub の手引き」) |
 
 ```sh
 # 検証器の自己テスト (Windows では python3 を python に読み替える)
@@ -21,6 +22,9 @@ python3 tools/pcmcheck.py selftest
 # 768kHz / 32bit float / ステレオ相当を、ロス 1%・往復 20ms の回線で SRT に流して判定する (Ubuntu、要 root)
 sudo apt-get install -y srt-tools iproute2 python3
 sudo bash tools/srt-rig.sh 768000 --warmup 2 --netem "loss 1% delay 10ms"
+
+# 3 人が互いに送り合う形 (6 本の流れ) を、同じ条件で判定する
+sudo bash tools/srt-mesh-rig.sh 768000 --peers 3 --netem "loss 1% delay 10ms"
 
 # JackTrip で 768kHz / 32bit float を 30 秒流して測る (Ubuntu、要 root)。終了コードは接続の成立だけを表す。実時間に対する比とロスは出力を読む
 sudo apt-get install -y jackd2 jacktrip iproute2 python3
@@ -31,7 +35,7 @@ sudo bash tools/netns-rig.sh 768000 32 --secs 30
 
 # JackTrip hub の手引き (2026-07 時点の構成)
 
-ここから下は、7 月に作った「JackTrip (hub mode) で 192kHz/24bit の音声を VPS 中継する構成」の手引きです。低遅延で話す用途には今も使え、3 人以上の通話の土台にします ([docs/requirements.md](docs/requirements.md) §5.7)。非可逆圧縮は使いませんが、ロスは直前の音の繰り返しで埋まり、全員の音は足し合わせて配られるので、ビット一致の対象ではありません (同 §2.2、§4.6)。この手引きの構成は 192kHz / 24bit で、32bit float の hub を建てられるようにするのは、これからです。当時の実測の記録は [hires-spike.md](https://github.com/zoobookfool/selfmatrix-workspace/blob/main/spikes/hires-spike.md) にあります。
+ここから下は、7 月に作った「JackTrip (hub mode) で 192kHz/24bit の音声を VPS 中継する構成」の手引きです。遅延をいちばん小さくして話す用途には、今も使えます ([docs/requirements.md](docs/requirements.md) §2.2 の「最短」の使い方)。ただし、回線で欠けた分は再送されずに直前の音の繰り返しで埋まり、全員の音は足し合わせて配られるので、データロスなしの対象ではありません (同 §4.6)。データを欠けさせずに 3 人以上で話す構成は、1 人ずつの音を SRT で届ける形で、同 §5.7 にあります。この手引きの構成は 192kHz / 24bit です。当時の実測の記録は [hires-spike.md](https://github.com/zoobookfool/selfmatrix-workspace/blob/main/spikes/hires-spike.md) にあります。
 
 ## 1. これは何か
 
@@ -52,8 +56,8 @@ JackTrip (hub mode) による 192kHz/24bit の非圧縮ステレオ音声中継�
 `provision.sh` がステートレスな VPS (Ubuntu 想定) 上に hub 一式 (jackd + jacktrip + systemd unit + ufw ルール) を組み立てます。
 
 ```sh
-git clone https://github.com/zoobookfool/selfmatrix-hires.git
-cd selfmatrix-hires
+git clone https://github.com/zoobookfool/hires-audio-link.git
+cd hires-audio-link
 
 # 内容を確認したいだけなら (何も変更しません)
 sudo bash provision.sh --dry-run
@@ -213,6 +217,10 @@ powershell -File launcher\connect.ps1 -DryRun
 
 - クライアント接続コマンドの `-q` (キューサイズ、hub 側は既定 8) を増やしてジッタ耐性を上げてください。レイテンシは若干増えますが、途切れより優先すべき場面では有効です。
 - 回線が混雑している (人数上限に近い、または本体の通話と回線を共有している) 可能性があります。§5.2 の人数上限を見直すか、時間帯をずらしてください。
+
+## 改良の送り先
+
+直したところや足したところは、このリポジトリの issue か pull request で送ってください。みんなで保守できるように、手元だけの改良にせず、戻してもらえると助かります。確かめた最大値を更新するときは、台帳 ([docs/requirements.md](docs/requirements.md) §6) に載せるコマンドと、その結果を添えてください。
 
 ## ライセンス
 
