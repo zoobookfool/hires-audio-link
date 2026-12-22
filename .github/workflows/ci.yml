@@ -11,13 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck (warning 以上を fail に)
-        run: shellcheck --severity=warning provision.sh launcher/connect.sh tools/netns-rig.sh tools/srt-rig.sh
+        run: shellcheck --severity=warning provision.sh launcher/connect.sh tools/netns-rig.sh tools/srt-rig.sh tools/srt-mesh-rig.sh
       - name: bash -n
         run: |
           bash -n provision.sh
           bash -n launcher/connect.sh
           bash -n tools/netns-rig.sh
           bash -n tools/srt-rig.sh
+          bash -n tools/srt-mesh-rig.sh
 
   pcmcheck:
     runs-on: ubuntu-latest
@@ -31,6 +32,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y srt-tools
           sudo bash tools/srt-rig.sh 192000 --secs 5 --warmup 2
+      - name: SRT mesh rig smoke (3 peers, 6 streams, 192 kHz float32 stereo, no impairment)
+        run: sudo bash tools/srt-mesh-rig.sh 192000 --peers 3 --secs 5
 
   gateway:
     runs-on: ubuntu-latest
